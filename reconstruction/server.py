@@ -13,6 +13,9 @@ app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 pool=ThreadPoolExecutor(max_workers=1)
 lock=threading.Lock()
 jobs={}
+ENGINE=os.environ.get("AK_ENGINE","colmap")
+if ENGINE not in ("colmap","lingbot"): raise RuntimeError("Unknown AK_ENGINE")
+if ENGINE=="lingbot" and os.environ.get("AK_LINGBOT_LICENSE_ACK")!="yes": raise RuntimeError("LingBot license acknowledgement required")
 def auth(token):
     if not hmac.compare_digest(token or "",TOKEN): raise HTTPException(401,"Invalid access token")
 def work(jid):
@@ -20,14 +23,14 @@ def work(jid):
     with lock: jobs[jid]["state"]="processing"
     try:
         with (folder/"process.log").open("w") as log:
-            subprocess.run([sys.executable,str(ROOT/"reconstruction/reconstruct.py"),str(folder/"capture.json"),str(folder/"output")],stdout=log,stderr=subprocess.STDOUT,check=True,timeout=7200)
+            subprocess.run([sys.executable,str(ROOT/"reconstruction"/("lingbot.py" if ENGINE=="lingbot" else "reconstruct.py")),str(folder/"capture.json"),str(folder/"output")],stdout=log,stderr=subprocess.STDOUT,check=True,timeout=7200)
         result=folder/"output/AK-reconstruction.json"
         if not result.is_file(): raise RuntimeError("No model produced")
         with lock: jobs[jid]["state"]="complete"
     except Exception as e:
         with lock: jobs[jid].update(state="failed",message="Reconstruction failed or timed out. Inspect process.log on the host; try more overlapping textured views.")
 @app.get("/api/health")
-def health(): return {"service":"ak-reconstruction","version":1}
+def health(): return {"service":"ak-reconstruction","version":1,"engine":ENGINE}
 @app.post("/api/jobs")
 async def submit(request:Request, x_ak_token:str=Header(default="")):
     auth(x_ak_token)
