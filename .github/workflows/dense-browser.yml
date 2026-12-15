@@ -4,13 +4,14 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 concurrency:
   group: dense-browser-build
   cancel-in-progress: true
 jobs:
   build:
-    if: "!contains(github.event.head_commit.message, '[dense-build]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,15 +30,23 @@ jobs:
           VITE_BASE_PATH=/spatial/dense/ npm run build
           test -f dist/index.html
           find dist -name '*.wasm' | grep .
-      - name: Publish built engine into existing Pages branch
+      - name: Assemble complete site
         run: |
-          mkdir -p dense
-          rsync -a --delete "$RUNNER_TEMP/websfm/dist/" dense/
-          cp "$RUNNER_TEMP/websfm/LICENSE" dense/LICENSE
-          touch .nojekyll
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dense .nojekyll
-          git diff --cached --quiet && exit 0
-          git commit -m "Publish pinned WebSfM browser engine [dense-build]"
-          git push
+          mkdir -p _site/dense
+          cp index.html scan.html local-sfm.js _site/
+          cp -r Web _site/Web
+          rsync -a "$RUNNER_TEMP/websfm/dist/" _site/dense/
+          cp "$RUNNER_TEMP/websfm/LICENSE" _site/dense/LICENSE
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
