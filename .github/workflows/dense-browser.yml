@@ -1,0 +1,43 @@
+name: Build dense browser scanner
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: dense-browser-build
+  cancel-in-progress: true
+jobs:
+  build:
+    if: "!contains(github.event.head_commit.message, '[dense-build]')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Fetch pinned upstream
+        run: |
+          git clone https://github.com/fdahle/websfm.git "$RUNNER_TEMP/websfm"
+          git -C "$RUNNER_TEMP/websfm" checkout 3fb4f7c871770ef41ebdf3ef7d1f10d814f12e32
+          node integration/patch-websfm.mjs "$RUNNER_TEMP/websfm"
+      - name: Build static engine
+        run: |
+          cd "$RUNNER_TEMP/websfm"
+          npm ci
+          VITE_BASE_PATH=/spatial/dense/ npm run build
+          test -f dist/index.html
+          find dist -name '*.wasm' | grep .
+      - name: Publish built engine into existing Pages branch
+        run: |
+          mkdir -p dense
+          rsync -a --delete "$RUNNER_TEMP/websfm/dist/" dense/
+          cp "$RUNNER_TEMP/websfm/LICENSE" dense/LICENSE
+          touch .nojekyll
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dense .nojekyll
+          git diff --cached --quiet && exit 0
+          git commit -m "Publish pinned WebSfM browser engine [dense-build]"
+          git push
