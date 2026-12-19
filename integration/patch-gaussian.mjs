@@ -96,3 +96,19 @@ patch(frames,"  const total = files.length;",`  // Sample before decoding. Each 
 patch(frames,"    full.width = W;\n    full.height = H;", "    if (full.width !== W) full.width = W;\n    if (full.height !== H) full.height = H;");
 patch(frames,"    release(video);\n  }\n  return frames;", "    release(video);\n    full.width = thumb.width = 0;\n  }\n  return frames;");
 patch(frames,"    (best as { bmp:", "    full.width = thumb.width = 0;\n    (best as { bmp:");
+
+patch("src/App.tsx","import { useCallback,", "import { Component, type ReactNode, useCallback,");
+patch("src/App.tsx","const STORE_KEY =",`class AkViewerBoundary extends Component<{children:ReactNode}, {failed:boolean}> {
+  override state = {failed:false};
+  static getDerivedStateFromError(){return {failed:true};}
+  override render(){
+    if (!this.state.failed) return this.props.children;
+    return <div role="alert" className="ak-guide">
+      <strong>3D preview unavailable</strong>
+      This browser could not open the 3D viewer. Close other graphics apps and reload, or use a device with WebGL 2 for viewing and WebGPU for training.
+    </div>;
+  }
+}
+const STORE_KEY =`);
+patch("src/App.tsx","            <Viewer",`            {(!akPhone || (mobilePane === "view" && tab === "viewer") || viewerSplat || job.impostor) && <AkViewerBoundary><Viewer`);
+patch("src/App.tsx","            />\n          </div>\n          {camFrame","            /></AkViewerBoundary>}\n          </div>\n          {camFrame");
